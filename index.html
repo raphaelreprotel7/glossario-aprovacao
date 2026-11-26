@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Aprovação do glossário</title>
+<!-- Pagina FIXA da skill glossario-hotel. Publique uma vez; cada cliente recebe um link com os dados depois do "#".
+     Os dados nunca chegam ao servidor (o que vem depois do "#" nao e enviado). Gere o link com: glossario.py link -->
+<style>
+:root{--tinta:#1c2024;--suave:#5f6b76;--linha:#e2e6ea;--fundo:#f6f7f9;--cartao:#fff;--marca:#0b5cad;--ok:#16794a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--fundo);color:var(--tinta);
+font:16px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.topo{position:sticky;top:0;background:var(--fundo);padding:10px 0 12px;z-index:2}
+.barra{height:6px;background:var(--linha);border-radius:99px;overflow:hidden}.barra i{display:block;height:100%;
+width:0;background:var(--marca);transition:width .25s}.voltar{background:none;border:0;color:var(--suave);font-size:14px;
+padding:6px 0;cursor:pointer}
+.card{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:20px;margin:12px 0}
+.passo{font-size:13px;color:var(--suave)}h1{font-size:22px;line-height:1.25;margin:4px 0 8px}
+h2{font-size:20px;margin:2px 0 12px}.diz{font-size:13px;color:var(--suave);margin:0 0 4px}
+blockquote{margin:0 0 12px;padding:12px 14px;background:#f1f6fc;border-left:4px solid var(--marca);border-radius:8px;
+font-size:17px}.porque{font-size:13px;color:var(--suave);margin:0 0 12px}
+.duvida{margin:14px 0 4px}.duvida p{margin:0 0 6px;font-weight:600;font-size:15px}
+.duvida.falta p{color:#b3261e}.duvida.falta p::after{content:"  ← responda aqui";font-weight:400}
+.ops{display:flex;flex-wrap:wrap;gap:8px}.ops label{cursor:pointer}.ops input{position:absolute;opacity:0}
+.ops span{display:inline-block;padding:8px 14px;border:1px solid var(--linha);border-radius:99px;font-size:15px}
+.ops input:checked+span{background:var(--marca);border-color:var(--marca);color:#fff}
+.acoes{display:flex;gap:10px;margin-top:18px}.btn{flex:1;border:0;border-radius:12px;padding:14px;font-size:16px;
+font-weight:600;cursor:pointer;text-align:center;text-decoration:none}.btn.sim{background:var(--ok);color:#fff}
+.btn.nao{background:#eef1f4;color:var(--tinta)}.btn.prim{background:var(--marca);color:#fff;display:block}
+textarea{width:100%;min-height:90px;margin-top:12px;border:1px solid var(--linha);border-radius:10px;padding:10px;
+font:inherit}.so-imp{display:none}pre{white-space:pre-wrap;background:#f1f3f5;border-radius:10px;padding:12px;
+font:14px/1.45 inherit;font-family:inherit}details{margin-top:14px;font-size:14px}details p{margin:6px 0}
+summary{cursor:pointer;color:var(--marca)}.js .card{display:none}.js .card.ativo{display:block}
+.sem-js .topo{display:none}
+@media print{body{background:#fff}.topo,.acoes,textarea,.fim,.intro .acoes{display:none!important}
+.card,.js .card{display:block!important;break-inside:avoid;border:1px solid #ccc;margin:8px 0;padding:12px 14px}
+blockquote{font-size:15px}.ops input{display:none}.ops span,.ops input:checked+span{border:0;padding:0 8px 0 0;
+background:none;color:inherit}.ops span::before{content:"☐ "}
+.so-imp{display:block;margin-top:8px;font-size:14px}h1{font-size:20px}main{max-width:none;padding:0}}
+.duvida.falta p{color:#b3261e}.duvida.falta p::after{content:"  ← responda aqui";font-weight:400}
+.aviso{background:#fff;border:1px solid var(--linha);border-radius:16px;padding:20px;margin-top:24px}
+</style>
+</head>
+<body class="sem-js">
+<main>
+<div class="topo"><button class="voltar" type="button" hidden>‹ Voltar</button><div class="barra"><i></i></div></div>
+<div id="cartoes"></div>
+</main>
+<script type="application/json" id="dados"></script>
+<script>
+(function () {
+  'use strict';
+  // Dados: no proprio arquivo (<script id="dados">, usado no PDF e na previa local) ou no link, depois do "#d=".
+  // O que vem depois do "#" nunca sai do celular: nenhum dado da pousada fica no servidor.
+  function b64bytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function carrega() {
+    var txt = (document.getElementById('dados').textContent || '').trim();
+    if (txt) return Promise.resolve(JSON.parse(txt));
+    var m = location.hash.match(/[#&]d=([^&]+)/);
+    if (!m) return Promise.reject(new Error('sem dados'));
+    var stream = new Blob([b64bytes(m[1])]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).text().then(JSON.parse);
+  }
+  function el(tag, cls, texto) {
+    var e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e;
+  }
+  function botao(cls, acao, texto) { var b = el('button', 'btn ' + cls, texto); b.dataset.acao = acao; b.type = 'button'; return b; }
+
+  function monta(D) {
+    var app = document.getElementById('cartoes'), C = D.c || [], n = C.length;
+    document.title = 'Como vamos apresentar · ' + D.h;
+    var minutos = Math.max(2, Math.round(n * 0.5));
+    // abertura
+    var intro = el('section', 'card intro');
+    intro.appendChild(el('h1', null, D.h + ': confira como vamos apresentar vocês no novo site'));
+    var p = el('p'); p.append('São ', el('b', null, n + ' pontos'), ', leva uns ' + minutos +
+      ' minutos. Quase tudo veio do que vocês preencheram no Hotel Hub. Em cada ponto, é só responder ',
+      el('b', null, 'Está certo'), ' ou ', el('b', null, 'Corrigir'), '.');
+    intro.appendChild(p);
+    intro.appendChild(el('p', 'porque', 'Onde o site atual, o Google ou as OTAs diziam algo diferente, explicamos o porquê.'));
+    var a0 = el('div', 'acoes'); a0.appendChild(botao('prim', 'comecar', 'Começar')); intro.appendChild(a0);
+    app.appendChild(intro);
+    // cartoes
+    C.forEach(function (c, k) {
+      var s = el('section', 'card'); s.dataset.n = k + 1; s.dataset.tema = c.t;
+      s.appendChild(el('div', 'passo', (k + 1) + ' de ' + n)); s.appendChild(el('h2', null, c.t));
+      if (c.m) {
+        s.dataset.tipo = 'marcar';
+        s.appendChild(el('p', 'porque', c.p || 'Aparecem no site ou nas OTAs, mas não no Hub. Marque o que existe; o resto não entra no site.'));
+        var ops = el('div', 'ops');
+        c.m.forEach(function (x) { var l = el('label'), i = el('input'); i.type = 'checkbox'; i.value = x; l.append(i, el('span', null, x)); ops.appendChild(l); });
+        s.appendChild(ops);
+        var a = el('div', 'acoes'); a.appendChild(botao('prim', 'seguir', 'Continuar')); s.appendChild(a);
+      } else {
+        s.appendChild(el('p', 'diz', 'No site vai assim:')); s.appendChild(el('blockquote', null, c.x));
+        if (c.p) s.appendChild(el('p', 'porque', 'Por que perguntamos: ' + c.p));
+        (c.d || []).forEach(function (d, j) {
+          var w = el('div', 'duvida'); w.dataset.p = d.q; w.appendChild(el('p', null, d.q));
+          var ops = el('div', 'ops');
+          (d.o || []).forEach(function (o) { var l = el('label'), i = el('input'); i.type = 'radio'; i.name = 'd' + (k + 1) + '_' + j; i.value = o; l.append(i, el('span', null, o)); ops.appendChild(l); });
+          w.appendChild(ops); s.appendChild(w);
+        });
+        var t = el('textarea'); t.hidden = true; t.placeholder = 'O que precisa mudar?'; s.appendChild(t);
+        var a2 = el('div', 'acoes'); a2.append(botao('nao', 'corrigir', 'Corrigir'), botao('sim', 'ok', 'Está certo')); s.appendChild(a2);
+        s.appendChild(el('div', 'so-imp', '☐ Está certo    ☐ Corrigir: ____________________________'));
+      }
+      app.appendChild(s);
+    });
+    // fim
+    var f = el('section', 'card fim');
+    f.append(el('h2', null, 'Pronto, obrigado!'), el('p', null, 'Envie as respostas para a nossa equipe:'));
+    var wa = el('a', 'btn prim', 'Enviar pelo WhatsApp'); wa.id = 'wa'; wa.target = '_blank'; wa.rel = 'noopener'; f.appendChild(wa);
+    var a3 = el('div', 'acoes'); a3.appendChild(botao('nao', 'copiar', 'Copiar respostas')); f.appendChild(a3);
+    var pre = el('pre'); pre.id = 'resumo'; f.appendChild(pre);
+    var cats = Object.keys(D.n || {});
+    if (cats.length) {
+      var det = el('details'), tot = 0;
+      cats.forEach(function (cat) { tot += D.n[cat].length; var pp = el('p'); pp.append(el('b', null, cat + ': '), D.n[cat].join(' · ')); det.appendChild(pp); });
+      det.insertBefore(el('summary', null, 'Ver todos os nomes que vamos usar no site (' + tot + ')'), det.firstChild);
+      f.appendChild(det);
+    }
+    app.appendChild(f);
+    app.appendChild(el('div', 'so-imp', 'Aprovado por: _______________________________    Data: ___/___/______'));
+    comportamento(D);
+  }
+
+  function comportamento(D) {
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+    var barra = document.querySelector('.barra i'), voltar = document.querySelector('.voltar'), i = 0;
+    document.body.classList.remove('sem-js'); document.body.classList.add('js');
+    function mostra(k) {
+      i = k; cards.forEach(function (c, n) { c.classList.toggle('ativo', n === k); });
+      barra.style.width = Math.round(100 * k / (cards.length - 1)) + '%'; voltar.hidden = (k === 0);
+      if (k === cards.length - 1) resumo(); window.scrollTo(0, 0);
+    }
+    function texto() {
+      var L = [];
+      cards.forEach(function (c) {
+        if (!c.dataset.n) return;
+        var linha = c.dataset.n + '. ' + c.dataset.tema + ': ';
+        if (c.dataset.tipo === 'marcar') {
+          var m = Array.prototype.slice.call(c.querySelectorAll('input:checked')).map(function (x) { return x.value; });
+          linha += m.length ? 'temos ' + m.join(', ') : 'nenhum destes';
+        } else {
+          linha += c.dataset.estado === 'corrigir' ? 'CORRIGIR: ' + (c.querySelector('textarea').value || '(sem texto)')
+            : (c.dataset.estado === 'ok' ? 'está certo' : '(sem resposta)');
+          c.querySelectorAll('.duvida').forEach(function (d) {
+            var r = d.querySelector('input:checked'); linha += ' | ' + d.dataset.p + ' ' + (r ? r.value : '(sem resposta)');
+          });
+        }
+        L.push(linha);
+      });
+      return 'Respostas do glossário · ' + D.h + '\n\n' + L.join('\n');
+    }
+    function resumo() {
+      var t = texto(); document.getElementById('resumo').textContent = t;
+      document.getElementById('wa').href = 'https://wa.me/' + (D.w || '') + '?text=' + encodeURIComponent(t);
+    }
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-acao]'); if (!b) return;
+      var c = b.closest('.card'), a = b.dataset.acao;
+      if (a === 'comecar' || a === 'seguir') { mostra(i + 1); }
+      else if (a === 'ok') {
+        var falta = Array.prototype.slice.call(c.querySelectorAll('.duvida')).filter(function (d) { return !d.querySelector('input:checked'); });
+        if (falta.length) { falta.forEach(function (d) { d.classList.add('falta'); }); falta[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        c.dataset.estado = 'ok'; mostra(i + 1);
+      } else if (a === 'corrigir') {
+        c.dataset.estado = 'corrigir'; var t = c.querySelector('textarea'); t.hidden = false; t.focus();
+        b.textContent = 'Continuar'; b.dataset.acao = 'seguir';
+      } else if (a === 'copiar') {
+        var t2 = texto();
+        (navigator.clipboard ? navigator.clipboard.writeText(t2) : Promise.reject()).then(function () { b.textContent = 'Copiado!'; },
+          function () { var r = document.createRange(); r.selectNodeContents(document.getElementById('resumo'));
+            var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selecionado: copie'; });
+      }
+    });
+    document.addEventListener('change', function (e) { var d = e.target.closest('.duvida'); if (d) d.classList.remove('falta'); });
+    voltar.addEventListener('click', function () { if (i > 0) mostra(i - 1); });
+    mostra(0);
+  }
+
+  carrega().then(monta, function () {
+    var a = el('div', 'aviso');
+    a.append(el('h2', null, 'Link incompleto'), el('p', null, 'Este link não trouxe os dados da pousada. Peça à equipe da Reprotel um novo link, ou responda pelo WhatsApp.'));
+    document.getElementById('cartoes').appendChild(a);
+    document.querySelector('.topo').hidden = true;
+  });
+})();
+</script>
+</body>
+</html>
