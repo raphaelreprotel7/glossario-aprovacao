@@ -60,13 +60,31 @@ background:none;color:inherit}.ops span::before{content:"☐ "}
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
+  function crc32(bytes) {
+    var c, crc = 0xFFFFFFFF;
+    for (var n = 0; n < bytes.length; n++) {
+      c = (crc ^ bytes[n]) & 0xFF;
+      for (var k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+      crc = (crc >>> 8) ^ c;
+    }
+    return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16);
+  }
+  function falha(motivo, detalhe) { var e = new Error(detalhe || motivo); e.motivo = motivo; return e; }
   function carrega() {
     var txt = (document.getElementById('dados').textContent || '').trim();
     if (txt) return Promise.resolve(JSON.parse(txt));
     var m = location.hash.match(/[#&]d=([^&]+)/);
-    if (!m) return Promise.reject(new Error('sem dados'));
-    var stream = new Blob([b64bytes(m[1])]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Response(stream).text().then(JSON.parse);
+    if (!m) return Promise.reject(falha('sem-dados', 'o endereço não trouxe a parte depois do #d='));
+    var partes = m[1].split('.'), bytes;
+    try { bytes = b64bytes(partes[0]); } catch (e) { return Promise.reject(falha('cortado', 'os dados não são base64 válido')); }
+    // o link termina com ".<crc32>": se o que chegou não bate, o link foi cortado ao copiar
+    if (partes[1] && crc32(bytes) !== partes[1].toLowerCase())
+      return Promise.reject(falha('cortado', 'chegaram ' + m[1].length + ' caracteres de dados, e a verificação não bate'));
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(falha('navegador', 'sem DecompressionStream'));
+    var stream;
+    try { stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')); }
+    catch (e) { return Promise.reject(falha('navegador', String(e))); }
+    return new Response(stream).text().then(JSON.parse).catch(function (e) { throw falha('cortado', String(e)); });
   }
   function el(tag, cls, texto) {
     var e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e;
@@ -186,9 +204,17 @@ background:none;color:inherit}.ops span::before{content:"☐ "}
     mostra(0);
   }
 
-  carrega().then(monta, function () {
+  var MSG = {
+    'sem-dados': ['Link sem os dados', 'O endereço chegou sem a parte final, que traz os dados da pousada. Abra o link tocando nele na mensagem, em vez de copiar e colar.'],
+    'cortado': ['Link cortado', 'O link é longo e chegou incompleto. Abra tocando nele na mensagem, ou copie de novo com cuidado para pegar até o fim.'],
+    'navegador': ['Navegador desatualizado', 'Este navegador não consegue abrir o link. Atualize o navegador (Chrome ou Safari) ou abra em outro aparelho.']
+  };
+  carrega().then(monta, function (e) {
+    var t = MSG[e && e.motivo] || ['Não foi possível abrir', 'Peça à equipe da Reprotel um novo link, ou responda pelo WhatsApp.'];
     var a = el('div', 'aviso');
-    a.append(el('h2', null, 'Link incompleto'), el('p', null, 'Este link não trouxe os dados da pousada. Peça à equipe da Reprotel um novo link, ou responda pelo WhatsApp.'));
+    a.append(el('h2', null, t[0]), el('p', null, t[1]),
+             el('p', 'porque', 'Detalhe técnico para a equipe: ' + (e && e.motivo || '?') + ' · ' + (e && e.message || '') +
+               ' · ' + navigator.userAgent));
     document.getElementById('cartoes').appendChild(a);
     document.querySelector('.topo').hidden = true;
   });
